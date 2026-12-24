@@ -243,7 +243,12 @@ impl Android {
     }
 
     pub(super) fn apply_copy(&self, ui: &Launcher) {
-        fonts::apply(&self.language_code());
+        let language = self.language_code();
+        if ui.get_copy_language() == language.as_str() {
+            return;
+        }
+        fonts::apply(&language);
+        ui.set_copy_language(language.into());
         ui.set_rtl(self.rtl());
         ui.set_copy_listings_hint(self.text("hint.listings").into());
         ui.set_copy_watching(self.text("shelf.continue").into());
@@ -575,6 +580,7 @@ struct State {
     hidden: Hidden<App>,
     shelf: String,
     cached_shelf: Option<CachedShelf>,
+    shelf_language: String,
     neighbor_id: u64,
     neighbor: String,
     selected: usize,
@@ -636,7 +642,6 @@ impl State {
             }
         }
         ui.set_clock(self.android.caption("clockText").unwrap_or_default().into());
-        ui.set_today(self.android.caption("dateText").unwrap_or_default().into());
 
         // A permission dialog can pause and resume the activity without a Stop.
         self.sync_focus_inner(ui, true);
@@ -990,7 +995,15 @@ impl State {
             .filter(|_| self.visible && row == 0)
             .map(|a| a.package.as_str())
             .unwrap_or("");
-        let changed = self.shelf != pkg;
+        let mut changed = self.shelf != pkg;
+        if resumed || self.shelf_language.is_empty() {
+            let language = self.android.language_code();
+            if self.shelf_language != language {
+                self.shelf_language = language;
+                self.cached_shelf = None;
+                changed = true;
+            }
+        }
         if changed || (resumed && !pkg.is_empty()) {
             if !pkg.is_empty() {
                 ui.set_youtube(
@@ -1011,7 +1024,10 @@ impl State {
                 .cached_shelf
                 .as_ref()
                 .filter(|m| allowed && m.package == pkg);
-            if changed || ui.get_card() < 0 || !allowed || cached.is_none() {
+            // The grid hides the shelf. Keep the existing model while its
+            // package remains cached so the return need not rasterize it again.
+            let keep_hidden = row > 0 && self.visible && self.cached_shelf.is_some();
+            if !keep_hidden && (changed || ui.get_card() < 0 || !allowed || cached.is_none()) {
                 ui.set_continues(cached.map_or(0, |m| m.continues));
                 ui.set_stories(cached.map(|m| m.stories.clone()).unwrap_or_default());
                 ui.set_card(-1);
@@ -1181,6 +1197,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         hidden: Hidden::new(),
         shelf: String::new(),
         cached_shelf: None,
+        shelf_language: String::new(),
         neighbor_id: 0,
         neighbor: String::new(),
         selected: 0,
@@ -1227,6 +1244,8 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                             .is_some_and(|m| m.package != state.shelf)
                         {
                             state.cached_shelf = None;
+                            ui.set_stories(Default::default());
+                            ui.set_continues(0);
                         }
                         state.shelf_epoch += 1;
                         // The Dock and the clipped row below it must be ready on
@@ -1293,7 +1312,6 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         }
     })?;
 
-    fonts::install();
     let ui = Launcher::new()?;
     state.borrow().android.apply_copy(&ui);
     state.borrow_mut().setup(&ui, -1);

@@ -68,7 +68,9 @@ final class Shelf {
             link = in.readUTF();
             video = in.readUTF();
             poster = in.readUTF();
-            detail = in.readUTF();
+            season = in.readUTF();
+            episode = in.readUTF();
+            detail = describe(season, episode);
             continuation = in.readBoolean();
             progress = in.readFloat();
             refreshing = true;
@@ -79,14 +81,21 @@ final class Shelf {
             out.writeUTF(link);
             out.writeUTF(video);
             out.writeUTF(poster == null ? "" : poster);
-            out.writeUTF(detail);
+            out.writeUTF(season);
+            out.writeUTF(episode);
             out.writeBoolean(continuation);
             out.writeFloat(progress);
         }
         final String poster;
         final boolean continuation;
-        final String detail;
+        final String season, episode, detail;
         final float progress;
+        private static String describe(String season, String episode) {
+            if (season.isEmpty()) return episode.isEmpty() ? "" : Language.t("shelf.episode", episode);
+            return episode.isEmpty() ? Language.t("shelf.season", season)
+                    : Language.t("shelf.season_episode", season, episode);
+        }
+
         Card(Cursor row, String link, boolean continuation) {
             this.continuation = continuation;
             this.title = row.getString(1);
@@ -95,13 +104,9 @@ final class Shelf {
             this.video = clip.startsWith("https://") ? clip : "";
             String art = row.getString(3);
             this.poster = art == null || art.isEmpty() ? (row.isNull(4) ? "" : row.getString(4)) : art;
-            String season = row.getString(5), episode = row.getString(6);
-            boolean hasSeason = season != null && !season.isEmpty();
-            boolean hasEpisode = episode != null && !episode.isEmpty();
-            String label = hasSeason && hasEpisode ? Language.t("shelf.season_episode", season, episode)
-                    : hasSeason ? Language.t("shelf.season", season)
-                    : hasEpisode ? Language.t("shelf.episode", episode) : "";
-            this.detail = label;
+            season = row.isNull(5) ? "" : row.getString(5);
+            episode = row.isNull(6) ? "" : row.getString(6);
+            detail = describe(season, episode);
             long total = row.getLong(7);
             this.progress = continuation && total > 0 && !row.isNull(8)
                     ? Math.min(1f, Math.max(0f, (float) row.getLong(8) / total)) : -1f;
@@ -134,18 +139,20 @@ final class Shelf {
 
     private File file(String pkg) { return new File(directory, pkg + ".cards"); }
 
+    // Old snapshots began with the card count and stored a localized label.
+    private static final int SNAPSHOT_MAGIC = 0x53484632;
     private final Object filesLock = new Object();
     private Card[] read(String pkg) { synchronized (filesLock) { return readSnapshot(pkg); } }
     private Card[] readSnapshot(String pkg) {
         File f = file(pkg);
         if (!f.isFile() || System.currentTimeMillis() - f.lastModified() > MAX_AGE) return null;
         try (DataInputStream in = new DataInputStream(new AtomicFile(f).openRead())) {
+            if (in.readInt() != SNAPSHOT_MAGIC) return null;
             int n = in.readUnsignedByte();
             if (n > 2 * LIMIT) return null;
             Card[] saved = new Card[n];
             for (int i = 0; i < n; i++) saved[i] = new Card(in);
-            // Snapshots written before channel labels were supported end here.
-            if (in.available()>0) for (Card card : saved) card.section = in.readUTF();
+            for (Card card : saved) card.section = in.readUTF();
             return saved;
         } catch (IOException missing) { return null; }
     }
@@ -161,6 +168,7 @@ final class Shelf {
         try {
             stream = f.startWrite();
             DataOutputStream out = new DataOutputStream(stream);
+            out.writeInt(SNAPSHOT_MAGIC);
             out.writeByte(cards.length);
             for (Card card : cards) card.write(out);
             for (Card card : cards) out.writeUTF(card.section);

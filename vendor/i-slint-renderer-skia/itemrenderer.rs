@@ -228,7 +228,7 @@ impl<'a> SkiaItemRenderer<'a> {
         dest_rect: PhysicalRect,
     ) {
         let source = item.source();
-        if let i_slint_core::ImageInner::BackendStorage(storage) = <&i_slint_core::ImageInner>::from(&source) {
+        let raster = if let i_slint_core::ImageInner::BackendStorage(storage) = <&i_slint_core::ImageInner>::from(&source) {
             let object = vtable::VRc::borrow(storage);
             if let Some(stack) = object.downcast::<super::backdrop::BrushStack>() {
                 let mesh = stack.mesh([dest_rect.size.width, dest_rect.size.height]);
@@ -237,12 +237,20 @@ impl<'a> SkiaItemRenderer<'a> {
                 self.canvas.draw_vertices(&mesh, skia_safe::BlendMode::Dst, &paint);
                 return;
             }
-        }
+            object.downcast::<super::cached_image::SkiaCachedImage>()
+                .filter(|_| matches!(item.colorize(), Brush::SolidColor(_)))
+                .map(|raster| raster.image.clone())
+        } else {
+            None
+        };
         let tiling = item.tiling();
 
         // A solid SrcIn tint is linear in mask alpha. Apply it while drawing,
         // so each icon does not need a separate full-resolution colorized FBO.
-        let skia_image = self.image_cache.get_or_update_cache_entry(item_rc, || {
+        // An immutable SkImage already is a cache entry. Animated solid
+        // shadow tints change the paint only. Gradients still need their
+        // own tracked render target.
+        let skia_image = raster.or_else(|| self.image_cache.get_or_update_cache_entry(item_rc, || {
             let image = item.source();
             super::cached_image::as_skia_image(
                 image,
@@ -260,7 +268,7 @@ impl<'a> SkiaItemRenderer<'a> {
                     Some(skia_image)
                 }
             })
-        });
+        }));
 
         let Some(skia_image) = skia_image else { return };
         // The sheet's first child fills the layer with a borrowed GL texture.

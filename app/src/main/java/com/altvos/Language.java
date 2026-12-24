@@ -275,7 +275,6 @@ final class Language {
         put(m, "wall.need_manager", "Установите файловый менеджер для выбора фото");
         put(m, "wall.open_failed", "Не удалось открыть выбранные изображения");
         put(m, "wall.added", "Добавлено обоев: %d");
-        put(m, "wall.photo_unavailable", "Фото недоступно");
         put(m, "wall.load_failed", "Не удалось загрузить обои Wallhaven");
         put(m, "setup.intro.title", "Настройка altvOS");
         put(m, "setup.intro.body", "Выбирайте действия стрелками на пульте и нажимайте OK. Кнопка «Назад» отложит настройку.");
@@ -598,7 +597,6 @@ final class Language {
         put(m, "wall.need_manager", "Install a file manager to choose photos");
         put(m, "wall.open_failed", "Could not open the selected images");
         put(m, "wall.added", "Wallpapers added: %d");
-        put(m, "wall.photo_unavailable", "Photo unavailable");
         put(m, "wall.load_failed", "Could not load Wallhaven wallpaper");
         put(m, "setup.intro.title", "Set Up altvOS");
         put(m, "setup.intro.body", "Use the remote arrows to choose an action, then press OK. Back postpones setup.");
@@ -921,7 +919,6 @@ final class Language {
         put(m, "wall.need_manager", "请安装文件管理器以选择照片");
         put(m, "wall.open_failed", "无法打开所选图片");
         put(m, "wall.added", "已添加壁纸：%d");
-        put(m, "wall.photo_unavailable", "照片不可用");
         put(m, "wall.load_failed", "无法加载 Wallhaven 壁纸");
         put(m, "setup.intro.title", "设置 altvOS");
         put(m, "setup.intro.body", "用遥控器方向键选择操作，然后按 OK。“返回”会推迟设置。");
@@ -1244,7 +1241,6 @@ final class Language {
         put(m, "wall.need_manager", "請安裝檔案管理器以選擇照片");
         put(m, "wall.open_failed", "無法開啟所選圖片");
         put(m, "wall.added", "已新增桌布：%d");
-        put(m, "wall.photo_unavailable", "照片無法使用");
         put(m, "wall.load_failed", "無法載入 Wallhaven 桌布");
         put(m, "setup.intro.title", "設定 altvOS");
         put(m, "setup.intro.body", "用遙控器方向鍵選擇操作，然後按 OK。「返回」會延後設定。");
@@ -1567,7 +1563,6 @@ final class Language {
         put(m, "wall.need_manager", "ثبّت مدير ملفات لاختيار الصور");
         put(m, "wall.open_failed", "تعذر فتح الصور المحددة");
         put(m, "wall.added", "تمت إضافة الخلفيات: %d");
-        put(m, "wall.photo_unavailable", "الصورة غير متاحة");
         put(m, "wall.load_failed", "تعذر تحميل خلفية Wallhaven");
         put(m, "setup.intro.title", "إعداد altvOS");
         put(m, "setup.intro.body", "اختر الإجراءات بأسهم جهاز التحكم ثم اضغط OK. زر الرجوع يؤجّل الإعداد.");

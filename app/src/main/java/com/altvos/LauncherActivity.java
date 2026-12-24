@@ -129,8 +129,26 @@ public final class LauncherActivity extends NativeActivity {
         }
     }
 
-    // Called on the Rust UI thread. PackageManager queries do not require the Android UI thread.
+    // Resolve labels and query both intent categories while NativeActivity
+    // loads the renderer. Only the first catalogue may consume this snapshot.
+    private volatile java.util.concurrent.FutureTask<AppEntry[]> firstCatalogue;
+
     public AppEntry[] installedApps() {
+        java.util.concurrent.FutureTask<AppEntry[]> first = firstCatalogue;
+        if (first != null) {
+            firstCatalogue = null;
+            try {
+                return first.get();
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            } catch (java.util.concurrent.ExecutionException failed) {
+                // Retry a transient PackageManager failure on the normal path.
+            }
+        }
+        return queryApps();
+    }
+
+    private AppEntry[] queryApps() {
         PackageManager manager = getPackageManager();
         Map<String, AppEntry> apps = new LinkedHashMap<>();
         collectApps(manager, Intent.CATEGORY_LEANBACK_LAUNCHER, apps);
@@ -232,6 +250,8 @@ public final class LauncherActivity extends NativeActivity {
         walls = new Wallpapers(this);
         profile = new ProfilePhoto(this);
         setup = new SetupAssistant(this);
+        firstCatalogue = new java.util.concurrent.FutureTask<>(this::queryApps);
+        new Thread(firstCatalogue, "altvos-catalogue").start();
         super.onCreate(state);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_DREAMING_STARTED);

@@ -18,7 +18,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 // Only an explicit chooser action may start interactive authentication.
 final class ProfilePhoto {
@@ -30,6 +35,9 @@ final class ProfilePhoto {
     private final SharedPreferences prefs;
     private final AtomicFile cache;
     private final AtomicBoolean changed = new AtomicBoolean();
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(
+            task -> new Thread(task, "profile-photo"));
+    private Future<?> pending;
     private volatile int[] pixels;
     private long generation;
     private boolean closed, choosing;
@@ -65,7 +73,7 @@ final class ProfilePhoto {
 
     synchronized void choose(Runnable done) {
         if (closed || choosing) return;
-        generation++;
+        cancelLoad();
         choosing = true;
         completion = done;
         try {
@@ -99,16 +107,16 @@ final class ProfilePhoto {
         if (closed || choosing) return;
         String name = prefs.getString(ACCOUNT, null);
         if (name == null && !local()) {
-            generation++;
+            cancelLoad();
             if (pixels != null) publish(null);
             return;
         }
-        load(name, false);
+        if (pending == null || pending.isDone()) load(name, false);
     }
 
     private void load(String name, boolean interactive) {
         long ticket = ++generation;
-        new Thread(() -> {
+        pending = worker.submit(() -> {
             try {
                 if (name == null) {
                     publishIfCurrent(ticket, contacts());
@@ -118,7 +126,7 @@ final class ProfilePhoto {
                 AccountManager manager = AccountManager.get(host);
                 if (!visible(manager, account)) {
                     synchronized (this) {
-                        if (ticket == generation && !interactive) disable();
+                        if (ticket == generation && !interactive) clearAccount();
                     }
                     return;
                 }
@@ -136,7 +144,9 @@ final class ProfilePhoto {
                 if (token == null || token.isEmpty()) return;
                 String json = new String(download("https://www.googleapis.com/oauth2/v3/userinfo", token),
                         java.nio.charset.StandardCharsets.UTF_8);
-                String picture = ProfilePhotoPolicy.picture(json);
+                Object field = new JSONObject(json).opt("picture");
+                if (!(field instanceof String)) return;
+                String picture = ProfilePhotoPolicy.pictureUrl((String) field);
                 if (picture == null) return;
                 int[] next = decode(download(picture, null));
                 if (next == null || !visible(manager, account)) return;
@@ -150,14 +160,14 @@ final class ProfilePhoto {
                     store(next);
                 }
             } catch (android.accounts.AuthenticatorException | android.accounts.OperationCanceledException
-                    | IOException | RuntimeException unavailable) {
+                    | JSONException | IOException | RuntimeException unavailable) {
                 // Cancellation, unavailable Google services or offline. Never restart consent here.
             } finally {
                 if (interactive) host.runOnUiThread(() -> {
                     synchronized (this) { if (ticket == generation) finishChoice(); }
                 });
             }
-        }, "profile-photo").start();
+        });
     }
 
     private static boolean visible(AccountManager manager, Account account) {
@@ -175,8 +185,18 @@ final class ProfilePhoto {
         changed.set(true);
     }
 
-    private void disable() {
+    private void cancelLoad() {
         generation++;
+        if (pending != null) pending.cancel(true);
+        pending = null;
+    }
+
+    private void disable() {
+        cancelLoad();
+        clearAccount();
+    }
+
+    private void clearAccount() {
         prefs.edit().remove(ACCOUNT).remove("photo").apply();
         cache.delete();
         publish(null);
@@ -184,7 +204,8 @@ final class ProfilePhoto {
 
     synchronized void close() {
         closed = true;
-        generation++;
+        cancelLoad();
+        worker.shutdownNow();
         completion = null;
     }
 

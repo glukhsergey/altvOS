@@ -538,6 +538,9 @@ struct Glass {
     damage: Option<damage::FrameDamage>,
     gl: Context,
     background: glow::Program,
+    playing: Option<glow::UniformLocation>,
+    transform: Option<glow::UniformLocation>,
+    wall_dim: Option<glow::UniformLocation>,
     gradient: Option<Gradient>,
     artwork: Option<Gradient>,
     wall_pass: Option<WallPass>,
@@ -726,6 +729,9 @@ impl Glass {
                     .map_err(|e| eprintln!("Control glass: {e}"))
                     .ok(),
                 background: bg,
+                playing: gl.get_uniform_location(bg, "playing"),
+                transform: gl.get_uniform_location(bg, "transform"),
+                wall_dim: gl.get_uniform_location(bg, "wallDim"),
                 gradient: Gradient::new(&gl, false),
                 artwork: Gradient::new(&gl, true),
                 wall_pass: WallPass::new(&gl),
@@ -919,23 +925,12 @@ impl Glass {
             gl.viewport(0, 0, w, h);
             gl.use_program(Some(self.background));
             if self.movie.is_some() {
-                gl.uniform_1_i32(
-                    gl.get_uniform_location(self.background, "playing").as_ref(),
-                    active as i32,
-                );
+                gl.uniform_1_i32(self.playing.as_ref(), active as i32);
                 if active {
-                    gl.uniform_matrix_4_f32_slice(
-                        gl.get_uniform_location(self.background, "transform")
-                            .as_ref(),
-                        false,
-                        &matrix,
-                    );
+                    gl.uniform_matrix_4_f32_slice(self.transform.as_ref(), false, &matrix);
                 }
             }
-            gl.uniform_1_f32(
-                gl.get_uniform_location(self.background, "wallDim").as_ref(),
-                scene.wall_dim,
-            );
+            gl.uniform_1_f32(self.wall_dim.as_ref(), scene.wall_dim);
             gl.uniform_1_f32(Some(&self.entrance), scene.entrance);
             gl.uniform_3_f32_slice(Some(&self.lower), &scene.lower);
             gl.uniform_4_f32_slice(Some(&self.scene), &scene.tint_art);
@@ -992,11 +987,13 @@ impl Glass {
                 && let Some(wall) = &self.wall_pass
             {
                 gl.use_program(Some(wall.shader));
+                let dim = scene.dimming * (187. / 255.);
+                let gain = (1. - dim) * (1. - scene.wall_dim);
                 gl.uniform_3_f32(
                     Some(&wall.mix),
-                    scene.softness,
-                    scene.dimming,
-                    scene.wall_dim,
+                    gain * (1. - scene.softness),
+                    gain * scene.softness,
+                    dim / 255.,
                 );
             }
             let clip = self
@@ -1067,6 +1064,7 @@ impl Glass {
                 scene.dimming,
                 scene.top,
             );
+            gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::COLOR_ATTACHMENT0]);
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
             gl.uniform_4_f32(Some(&self.crop), 0., 0., 0., 0.);
         }

@@ -250,7 +250,7 @@ final class Wallpapers {
                 if (failed) {
                     retry = System.currentTimeMillis() + 300000;
                     advance = true;
-                    message(Language.t(own ? "wall.photo_unavailable" : "wall.load_failed"));
+                    if (!own) message(Language.t("wall.load_failed"));
                 } else {
                     SharedPreferences.Editor edit = prefs.edit();
                     if (own) edit.putInt("index", index);

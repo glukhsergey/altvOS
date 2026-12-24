@@ -4,9 +4,9 @@ use std::ops::Range;
 pub(crate) const COLUMNS: usize = 6;
 
 pub(crate) fn resident(row: usize, count: usize) -> Range<usize> {
-    // The first lift reveals both rows below the Dock. Queue their icons
-    // after the Dock and keep them on return, even on a large catalogue.
-    let end = row + 3;
+    // The first lift shows three rows below the Dock. Keep the complete
+    // first viewport, including the bottom row during the reverse transition.
+    let end = (row + 3).max(4);
     (row.saturating_sub(2) * COLUMNS).min(count)..(end * COLUMNS).min(count)
 }
 
@@ -41,8 +41,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bounded_and_first_lift_keeps_both_lower_rows() {
-        assert_eq!(resident(0, 10000), 0..18);
+    fn bounded_and_first_lift_keeps_all_visible_rows() {
+        assert_eq!(resident(0, 10000), 0..24);
+        assert_eq!(resident(0, 49), resident(1, 49));
         assert_eq!(resident(0, 17), resident(1, 17));
         assert_eq!(resident(1, 10000), 0..24);
         assert_eq!(resident(90, 10000).len(), 30);

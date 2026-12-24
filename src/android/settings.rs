@@ -66,6 +66,9 @@ impl Android {
 impl State {
     pub(super) fn relocalize(&mut self, ui: &Launcher) {
         self.android.apply_copy(ui);
+        if self.visible && ui.get_copy_language() != self.shelf_language.as_str() {
+            self.sync_focus_inner(ui, true);
+        }
         for page in &mut self.settings.stack {
             page.title = self.android.settings_title(&page.id);
         }
@@ -76,13 +79,7 @@ impl State {
             self.refresh_quick(ui);
         }
         ui.set_clock(self.android.caption("clockText").unwrap_or_default().into());
-        ui.set_today(self.android.caption("dateText").unwrap_or_default().into());
-        ui.set_network(
-            self.android
-                .caption("connection")
-                .unwrap_or_default()
-                .into(),
-        );
+        self.loader.refresh_panel(ui);
     }
 
     pub(super) fn refresh_quick(&self, ui: &Launcher) {

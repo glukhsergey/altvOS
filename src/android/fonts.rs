@@ -11,12 +11,20 @@ fn android_root() -> String {
 fn family(
     collection: &mut fontique::Collection,
     names: &[&str],
-    relative: &str,
+    relative: &'static str,
 ) -> Option<FamilyId> {
     for name in names {
         if let Some(id) = collection.family_id(name) {
             return Some(id);
         }
+    }
+    // A TTC can contain several families. Probe each file once per UI thread,
+    // including devices where only a subset of the regional names exists.
+    thread_local! {
+        static TRIED: std::cell::RefCell<std::collections::HashSet<&'static str>> = Default::default();
+    }
+    if !TRIED.with(|files| files.borrow_mut().insert(relative)) {
+        return None;
     }
     let path = format!("{}/{relative}", android_root());
     let bytes = std::fs::read(&path).ok()?;
@@ -75,10 +83,6 @@ fn set_script(collection: &mut fontique::Collection, script: Script, ids: &[Fami
         return;
     }
     collection.set_fallbacks(FallbackKey::new(script, None), ids.iter().copied());
-}
-
-pub(super) fn install() {
-    apply("zh-Hans");
 }
 
 pub(super) fn apply(code: &str) {

@@ -27,8 +27,8 @@ pub fn brush_stack(layers: [i_slint_core::Brush; 3]) -> Image {
     ImageInner::BackendStorage(vtable::VRc::into_dyn(vtable::VRc::new(BrushStack::new(layers)))).into()
 }
 
-struct SkiaCachedImage {
-    image: skia_safe::Image,
+pub(super) struct SkiaCachedImage {
+    pub(super) image: skia_safe::Image,
     cache_key: ImageCacheKey,
 }
 

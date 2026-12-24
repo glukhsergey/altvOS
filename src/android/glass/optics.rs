@@ -2,7 +2,8 @@ use super::{Launcher, Scene, program, texture, upload};
 use glow::{Context, HasContext};
 use slint::{BorrowedOpenGLTextureBuilder, Image, Model};
 
-const LAST_MIP: i32 = 5;
+// lenses.frag samples at most LOD 2.55 on the sheet and 1 on the clock.
+const LAST_MIP: i32 = 3;
 const FIELD: [i32; 2] = [280, 320];
 // Keep the full field for refraction, but allocate only the visible output.
 // Main controls occupy x=1..5.6, y=0..5.8 including the hidden-apps row.
@@ -168,8 +169,15 @@ impl Optics {
         };
         let width = ui.get_clock_width();
         let focus = ui.get_clock_focus();
+        // The field uses backgroundAt and the poster, never Dock geometry.
+        let field_scene = Scene {
+            top: 0.,
+            width: 0.,
+            height: 0.,
+            ..scene
+        };
         let key = (
-            scene,
+            field_scene,
             progress,
             if quick {
                 100 + 10 * ui.get_quick_count() + panel
@@ -180,13 +188,13 @@ impl Optics {
             if progress > 0. { 0. } else { width },
             if progress > 0. { 0. } else { focus },
         );
-        // Prepare the poster at rest, never upload it for every trailer frame.
-        let stable = scene.frame == 0
-            && scene.entrance == 1.
-            && scene.dimming == 0.
-            && (scene.wall > 0 || scene.tint_art[3] == 0.);
-        let image =
-            ((stable || progress > 0.) && ui.get_has_poster()).then(|| ui.get_overlay_poster());
+        // Clock refraction stays above y=1.65, the top of the poster.
+        // Only the sheet can sample it. Its opening invalidates the field
+        // through the image key before the first visible lens is drawn.
+        let image = (progress > 0. && ui.get_has_poster()).then(|| ui.get_overlay_poster());
+        if image.is_none() {
+            self.drop_poster_tex(gl);
+        }
         let changed = self.poster != image;
         if !changed && self.last == Some(key) {
             return;
@@ -195,7 +203,8 @@ impl Optics {
             self.poster = image;
             // Capture in screen coordinates. Sliding the sheet changes the
             // lookup offset, not the backdrop or its mip chain.
-            let capture = changed || self.last.is_none_or(|(prev, ..)| prev != scene);
+            let capture = changed || self.last.is_none_or(|(prev, ..)| prev != field_scene);
+            let opening = progress > 0. && self.last.is_some_and(|(_, p, ..)| p == 0.);
             // Focus moves the highlights on every lens, but leaves the veil
             // untouched when the same set of controls remains visible.
             let keep_veil = !capture
@@ -245,8 +254,9 @@ impl Optics {
                 gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::COLOR_ATTACHMENT0]);
             }
             gl.bind_texture(glow::TEXTURE_2D, Some(self.field));
-            if capture {
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, LAST_MIP);
+            if capture || opening {
+                let level = if progress > 0. { LAST_MIP } else { 1 };
+                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, level);
                 gl.tex_parameter_i32(
                     glow::TEXTURE_2D,
                     glow::TEXTURE_MIN_FILTER,
