@@ -67,7 +67,12 @@ jobs:
           if-no-files-found: error
       - name: Build unsigned release APKs
         if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.ref == 'refs/heads/main' && startsWith(inputs.release_tag, 'v'))
-        run: gradle --no-daemon -PallApks=true :app:assembleRelease
+        # Debug APKs are already archived. Free their intermediates and bound
+        # memory pressure when packaging the universal APK and four ABI splits.
+        run: |
+          df -h .
+          gradle --no-daemon --stacktrace --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g \
+            -PallApks=true :app:clean :app:assembleRelease
       - uses: actions/upload-artifact@v4
         if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.ref == 'refs/heads/main' && startsWith(inputs.release_tag, 'v'))
         with:
