@@ -90,11 +90,11 @@ final class QuickControls {
 
     private void power(DeviceSettings settings) {
         if (!PowerMenuService.ready()) {
-            add("Включить «altvOS · Меню питания»", "", Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            add(Language.t("quick.enable_power"), "", Settings.ACTION_ACCESSIBILITY_SETTINGS);
             return;
         }
-        add("Выключить", "", "q:3");
-        if (rebootIntent(settings) != null) add("Перезагрузить", "", "q:restart");
+        add(Language.t("control.power"), "", "q:3");
+        if (rebootIntent(settings) != null) add(Language.t("quick.reboot"), "", "q:restart");
     }
 
     private Intent inputIntent(TvInputInfo input) {
@@ -116,11 +116,11 @@ final class QuickControls {
                 if (label == null) label = input.loadLabel(host);
                 int state = manager.getInputState(input.getId());
                 add(label == null ? "HDMI" : label.toString(),
-                        state == TvInputManager.INPUT_STATE_DISCONNECTED ? "Нет сигнала" : "",
+                        state == TvInputManager.INPUT_STATE_DISCONNECTED ? Language.t("quick.no_signal") : "",
                         "q:input:" + input.getId());
             }
         }
-        if (menu.isEmpty()) add("Нет доступных HDMI-входов", "", "");
+        if (menu.isEmpty()) add(Language.t("quick.no_hdmi"), "", "");
     }
 
     private boolean selectInput(String id) {
@@ -141,29 +141,29 @@ final class QuickControls {
                     break;
                 case 3:
                     if (panel) { power(settings); break; }
-                    add("Меню питания", PowerMenuService.ready() ? "Готово" : "Настроить", "q:3");
-                    add("Служба питания", PowerMenuService.ready() ? "Вкл." : "Выкл.", Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                    add(Language.t("quick.power_menu"), PowerMenuService.ready() ? Language.t("quick.ready") : Language.t("quick.configure"), "q:3");
+                    add(Language.t("quick.power_service"), PowerMenuService.ready() ? Language.t("on") : Language.t("off"), Settings.ACTION_ACCESSIBILITY_SETTINGS);
                     break;
                 case 4: networks(panel); break;
                 case 5:
                     NotificationManager n = host.getSystemService(NotificationManager.class);
                     int filter = n.getCurrentInterruptionFilter();
-                    String mode = filter == 1 ? "Выкл." : filter == 2 ? "Приоритет" :
-                            filter == 3 ? "Тишина" : filter == 4 ? "Будильники" : "Неизвестно";
-                    add("Не беспокоить", mode, "");
+                    String mode = filter == 1 ? Language.t("off") : filter == 2 ? Language.t("quick.priority") :
+                            filter == 3 ? Language.t("quick.silence") : filter == 4 ? Language.t("quick.alarms") : Language.t("unknown");
+                    add(Language.t("quick.dnd"), mode, "");
                     if (n.isNotificationPolicyAccessGranted()) {
-                        add("Приоритетные", "", "q:priority");
-                        add("Снять ограничение altvOS", "", "q:normal");
-                    } else add("Разрешить управление", "", Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
-                    section("Правила Android", id);
+                        add(Language.t("quick.priority_only"), "", "q:priority");
+                        add(Language.t("quick.dnd_off"), "", "q:normal");
+                    } else add(Language.t("quick.allow_control"), "", Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                    section(Language.t("quick.android_rules"), id);
                     break;
                 case 6:
-                    for (Row r : settings.list("media")) if (r.label.equals("Громкость")) {
-                        add("Громкость   − / +", r.value, r.action);
+                    for (Row r : settings.list("media")) if (r.action.equals("volume") || (r.action.isEmpty() && r.label.equals(Language.t("settings.volume")))) {
+                        add(Language.t("quick.volume_adjust"), r.value, r.action);
                     }
-                    section("Параметры звука", id);
+                    section(Language.t("settings.sound"), id);
                     for (AudioDeviceInfo d : host.getSystemService(AudioManager.class).getDevices(AudioManager.GET_DEVICES_OUTPUTS))
-                        add("Выход", d.getProductName().toString(), "");
+                        add(Language.t("quick.output"), d.getProductName().toString(), "");
                     break;
                 case 7:
                     for (Row r : settings.list("sleep")) menu.add(r);
@@ -172,12 +172,13 @@ final class QuickControls {
                     for (Row r : settings.list("remotes")) menu.add(r);
                     BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
                     if (adapter != null) {
-                        if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_CONNECT))
-                            add("Показать сопряжённые", "", "q:bluetooth");
+                        if (Build.VERSION.SDK_INT >= 31 && host.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                                != PackageManager.PERMISSION_GRANTED)
+                            add(Language.t("quick.show_bonded"), "", "q:bluetooth");
                         else if (adapter.isEnabled()) {
                             for (android.bluetooth.BluetoothDevice d : adapter.getBondedDevices())
-                                add("Сопряжено", d.getName()==null ? "Bluetooth" : d.getName(), "q:8");
-                        } else add("Bluetooth", "Выкл.", "q:8");
+                                add(Language.t("quick.bonded"), d.getName()==null ? "Bluetooth" : d.getName(), "q:8");
+                        } else add("Bluetooth", Language.t("off"), "q:8");
                     }
                     break;
                 case 9:
@@ -185,29 +186,29 @@ final class QuickControls {
                     AccessibilityManager manager = host.getSystemService(AccessibilityManager.class);
                     for (android.accessibilityservice.AccessibilityServiceInfo service :
                             manager.getEnabledAccessibilityServiceList(-1))
-                        add(service.getResolveInfo().loadLabel(host.getPackageManager()).toString(), "Вкл.", "q:9");
+                        add(service.getResolveInfo().loadLabel(host.getPackageManager()).toString(), Language.t("on"), "q:9");
                     break;
                 case 10:
                     if (panel) { inputs(); break; }
-                    if (host.hasParentalControls()) section("Родительский контроль", id);
-                    add("Защита устройства", host.getSystemService(android.app.KeyguardManager.class).isDeviceSecure()
-                            ? "Настроена" : "Нет блокировки", Settings.ACTION_SECURITY_SETTINGS);
-                    add("Конфиденциальность", "", Settings.ACTION_PRIVACY_SETTINGS);
+                    if (host.hasParentalControls()) section(Language.t("quick.parental"), id);
+                    add(Language.t("quick.device_lock"), host.getSystemService(android.app.KeyguardManager.class).isDeviceSecure()
+                            ? Language.t("quick.lock_on") : Language.t("quick.lock_off"), Settings.ACTION_SECURITY_SETTINGS);
+                    add(Language.t("settings.privacy"), "", Settings.ACTION_PRIVACY_SETTINGS);
                     break;
                 case 11:
                     String term = query;
-                    add("Найти приложение", term, "q:search");
-                    section("Поиск Android", id);
+                    add(Language.t("quick.find_app"), term, "q:search");
+                    section(Language.t("quick.android_search"), id);
                     if (!term.isEmpty()) {
                         for (LauncherActivity.AppEntry a : host.installedApps())
                             if (a.info != null && a.title.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT)))
                                 add(a.title, "", "q:launch:" + a.packageName);
-                        if (menu.size()==2) add("Совпадений нет", "", "");
+                        if (menu.size()==2) add(Language.t("quick.no_matches"), "", "");
                     }
                     break;
             }
-        } catch (RuntimeException unavailable) { add("Нет доступа к данным", "", ""); }
-        if (menu.isEmpty()) section("Открыть в Android", id);
+        } catch (RuntimeException unavailable) { add(Language.t("quick.no_data"), "", ""); }
+        if (menu.isEmpty()) section(Language.t("quick.open_android"), id);
         return menu.toArray(new Row[0]);
     }
 
@@ -216,29 +217,29 @@ final class QuickControls {
     private void networks(boolean panel) {
         WifiManager wifi = wifi();
         String name = host.network();
-        if (!target.isEmpty() && target.equals(name)) { status = "Подключено"; target = ""; }
+        if (!target.isEmpty() && target.equals(name)) { status = Language.t("connected"); target = ""; }
         if (panel) {
-            if (!name.isEmpty()) menu.add(new Row(name, "Подключено", "q:4", -1));
-        } else add("Подключение", host.connection(), "");
-        if (!status.isEmpty() && !(panel && status.equals("Подключено"))) add(status, "", "");
-        if (!panel) section("Настроить Wi-Fi в Android", 4);
-        if (wifi == null || !wifi.isWifiEnabled()) { add("Wi-Fi", "Выкл.", "q:4"); return; }
-        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            if (!name.isEmpty()) menu.add(new Row(name, Language.t("connected"), "q:4", -1));
+        } else add(Language.t("quick.connection"), host.connection(), "");
+        if (!status.isEmpty() && !(panel && status.equals(Language.t("connected")))) add(status, "", "");
+        if (!panel) section(Language.t("quick.wifi_android"), 4);
+        if (wifi == null || !wifi.isWifiEnabled()) { add("Wi-Fi", Language.t("off"), "q:4"); return; }
+        if (host.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             if (panel) {
                 boolean retry = host.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION);
-                add("Разрешить поиск сетей", "", retry ? "q:wifiPermission" : "app:" + host.getPackageName());
-                section("Настройки Wi-Fi", 4);
+                add(Language.t("quick.allow_scan"), "", retry ? "q:wifiPermission" : "app:" + host.getPackageName());
+                section(Language.t("quick.wifi_settings"), 4);
                 return;
             }
-            add("Разрешить поиск сетей", "", "q:location");
-            add("Разрешения altvOS", "", "app:" + host.getPackageName());
+            add(Language.t("quick.allow_scan"), "", "q:location");
+            add(Language.t("settings.permissions"), "", "app:" + host.getPackageName());
             return;
         }
         if (Build.VERSION.SDK_INT>=28 && !host.getSystemService(LocationManager.class).isLocationEnabled()) {
-            add("Включить геолокацию", "", Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+            add(Language.t("quick.enable_location"), "", Settings.ACTION_LOCATION_SOURCE_SETTINGS);
             return;
         }
-        if (!panel) add("Обновить список", "", "q:scan");
+        if (!panel) add(Language.t("quick.refresh"), "", "q:scan");
         ArrayList<ScanResult> scans = new ArrayList<>(wifi.getScanResults());
         scans.sort((a,b) -> Integer.compare(b.level,a.level));
         HashSet<String> seen = new HashSet<>();
@@ -252,17 +253,17 @@ final class QuickControls {
             if (!seen.add(type+":"+ssid)) continue;
             String action = Build.VERSION.SDK_INT < 30 || type.equals("system") ? "q:4" : "q:join:"+type+":"+ssid;
             if (panel) {
-                menu.add(new Row(ssid, type.equals("open") ? "Открытая" : "", action,
+                menu.add(new Row(ssid, type.equals("open") ? Language.t("quick.open_network") : "", action,
                         1 + WifiManager.calculateSignalLevel(scan.level, 4)));
             } else {
-                add(ssid, (ssid.equals(name) ? "В сети " : type.equals("open") ? "Открытая " : "") +
-                        scan.level + " дБм", action);
+                add(ssid, (ssid.equals(name) ? Language.t("online") + " " : type.equals("open") ? Language.t("quick.open_network") + " " : "") +
+                        Language.t("quick.dbm", scan.level), action);
             }
         }
         if (panel) {
-            add(seen.isEmpty() ? "Искать сети" : "Обновить список", "", "q:refreshWifi");
-            section("Настройки Wi-Fi", 4);
-        } else if (seen.isEmpty()) add("Нет видимых сетей", "", "");
+            add(seen.isEmpty() ? Language.t("quick.scan") : Language.t("quick.refresh"), "", "q:refreshWifi");
+            section(Language.t("quick.wifi_settings"), 4);
+        } else if (seen.isEmpty()) add(Language.t("quick.no_visible"), "", "");
     }
 
     boolean apply(String action) {
@@ -280,10 +281,11 @@ final class QuickControls {
                             Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},80));
                     return true;
                 case "bluetooth":
+                    if (Build.VERSION.SDK_INT < 31) return false;
                     host.runOnUiThread(() -> host.requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},81));
                     return true;
                 case "scan":
-                    status = wifi().startScan() ? "Поиск запрошен" : "Последние результаты Android";
+                    status = wifi().startScan() ? Language.t("quick.scan_requested") : Language.t("quick.last_scan");
                     return true;
                 case "priority": case "normal":
                     host.getSystemService(NotificationManager.class).setInterruptionFilter(
@@ -333,15 +335,15 @@ final class QuickControls {
                 : android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         if (search) { text.setText(query); text.selectAll(); }
         AlertDialog.Builder builder = new AlertDialog.Builder(host)
-                .setTitle(search ? "Найти приложение" : ssid)
-                .setNegativeButton("Отмена", (dialog,which) -> hideKeyboard(text))
+                .setTitle(search ? Language.t("quick.find_app") : ssid)
+                .setNegativeButton(Language.t("dialog.cancel"), (dialog,which) -> hideKeyboard(text))
                 .setOnCancelListener(dialog -> hideKeyboard(text))
-                .setPositiveButton(search ? "Найти" : "Продолжить", (dialog,which) -> {
+                .setPositiveButton(search ? Language.t("quick.find") : Language.t("dialog.continue"), (dialog,which) -> {
                     hideKeyboard(text);
                     if (search) query = text.getText().toString().trim();
                     else if (Build.VERSION.SDK_INT>=30) join(type,ssid,text.getText().toString());
                 });
-        if (open) builder.setMessage("Добавить открытую сеть Wi-Fi?");
+        if (open) builder.setMessage(Language.t("quick.join_open"));
         else builder.setView(text);
         AlertDialog dialog = builder.show();
         if (!open) {
@@ -358,6 +360,7 @@ final class QuickControls {
     }
 
     private void join(String type,String ssid,String password) {
+        if (Build.VERSION.SDK_INT < 30) return;
         try {
             WifiNetworkSuggestion.Builder b = new WifiNetworkSuggestion.Builder().setSsid(ssid);
             if ("psk".equals(type)) b.setWpa2Passphrase(password);
@@ -368,18 +371,19 @@ final class QuickControls {
             host.startActivityForResult(new Intent(Settings.ACTION_WIFI_ADD_NETWORKS)
                     .putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST,list),ADD);
         } catch (IllegalArgumentException bad) {
-            Toast.makeText(host,"Проверьте параметры сети",Toast.LENGTH_LONG).show();
+            Toast.makeText(host, Language.t("quick.bad_network"), Toast.LENGTH_LONG).show();
         } catch (RuntimeException unavailable) {
-            status = "Подключите сеть через Android";
+            status = Language.t("quick.join_android");
         }
     }
 
     void result(int result, Intent data) {
+        if (Build.VERSION.SDK_INT < 30) return;
         ArrayList<Integer> codes = data==null ? null : data.getIntegerArrayListExtra(Settings.EXTRA_WIFI_NETWORK_RESULT_LIST);
-        if (result != Activity.RESULT_OK) { target = ""; status = "Добавление отменено"; }
-        else if (codes==null || codes.isEmpty()) status = "Проверьте подключение";
-        else if (codes.get(0)==Settings.ADD_WIFI_RESULT_SUCCESS) status = "Сеть сохранена";
-        else if (codes.get(0)==Settings.ADD_WIFI_RESULT_ALREADY_EXISTS) status = "Уже сохранена";
-        else status = "Не удалось добавить сеть";
+        if (result != Activity.RESULT_OK) { target = ""; status = Language.t("quick.join_cancelled"); }
+        else if (codes==null || codes.isEmpty()) status = Language.t("quick.check_connection");
+        else if (codes.get(0)==Settings.ADD_WIFI_RESULT_SUCCESS) status = Language.t("quick.network_saved");
+        else if (codes.get(0)==Settings.ADD_WIFI_RESULT_ALREADY_EXISTS) status = Language.t("quick.already_saved");
+        else status = Language.t("quick.join_failed");
     }
 }

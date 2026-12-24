@@ -1,73 +1,28 @@
 use super::*;
 
 // Order matches SetupFlow.java. The icon indices reuse the control center symbols.
-const PAGES: [(&str, &str, &str, i32); 12] = [
-    ("", "", "", -1),
-    (
-        "Настройка altvOS",
-        "Выбирайте действия стрелками на пульте и нажимайте OK. Кнопка «Назад» отложит настройку.",
-        "Продолжить",
-        -1,
-    ),
-    (
-        "Сети Wi-Fi",
-        "Чтобы показать имя сети и найти сети поблизости, Android требует доступ к точному местоположению.",
-        "Разрешить",
-        4,
-    ),
-    (
-        "Bluetooth",
-        "Разрешите доступ к устройствам поблизости, чтобы видеть подключённые пульты, наушники и геймпады.",
-        "Разрешить",
-        14,
-    ),
-    (
-        "Рекомендации",
-        "Доступ к телепрограмме позволит показывать на главном экране подборки, которыми делятся приложения Android TV.",
-        "Разрешить",
-        15,
-    ),
-    (
-        "Фото профиля",
-        "Чтобы поставить ваше фото вместо аватара, нужен доступ к контактам. altvOS читает только фото профиля «Я» на этом устройстве.",
-        "Использовать фото",
-        2,
-    ),
-    (
-        "Таймер экрана",
-        "Разрешите altvOS изменять системные настройки, чтобы задавать время отключения экрана прямо из центра управления.",
-        "Открыть настройки",
-        1,
-    ),
-    (
-        "Не беспокоить",
-        "Разрешите altvOS управлять режимом «Не беспокоить», чтобы включать тишину из центра управления.",
-        "Открыть настройки",
-        5,
-    ),
-    (
-        "Меню питания",
-        "В специальных возможностях включите «altvOS · Меню питания». Служба открывает меню выключения и не читает содержимое экрана.",
-        "Открыть настройки",
-        3,
-    ),
-    (
-        "Обновления altvOS",
-        "Разрешите установку приложений из этого источника для обновлений altvOS. Каждую установку нужно подтвердить в Android.",
-        "Открыть настройки",
-        16,
-    ),
-    (
-        "Домашний экран",
-        "Сделать altvOS домашним экраном по умолчанию? Тогда кнопка Home на пульте будет открывать altvOS.",
-        "Выбрать altvOS",
-        0,
-    ),
-    ("", "", "", -1),
+const KEYS: [&str; 12] = [
+    "language",
+    "intro",
+    "wifi",
+    "bluetooth",
+    "tv",
+    "photo",
+    "write",
+    "quiet",
+    "power",
+    "update",
+    "home",
+    "",
 ];
+const ICONS: [i32; 12] = [-1, -1, 4, 14, 15, 2, 1, 5, 3, 16, 0, -1];
 
 impl State {
     pub(super) fn setup(&mut self, ui: &Launcher, command: i32) {
+        if command == 0 && ui.get_setup_page() == 0 {
+            self.android.preview_language(ui.get_setup_language());
+            self.android.apply_copy(ui);
+        }
         let status = self
             .android
             .call(|env, a| {
@@ -80,7 +35,7 @@ impl State {
             return;
         }
         let index = status % 100;
-        let Some(&(title, body, button, icon)) = PAGES.get(index as usize) else {
+        let Some(key) = KEYS.get(index as usize).copied() else {
             if ui.get_setup_page() >= 0 {
                 ui.set_setup_page(-1);
                 self.android.avatar(ui);
@@ -89,19 +44,34 @@ impl State {
             return;
         };
         let declined = status >= 100;
-        ui.set_setup_title(title.into());
-        ui.set_setup_body(body.into());
-        ui.set_setup_icon(icon);
-        ui.set_setup_button(
-            if declined {
-                "Повторить"
-            } else {
-                button
-            }
-            .into(),
-        );
+        if index == 0 {
+            ui.set_setup_title(self.android.text("language.title").into());
+            ui.set_setup_body(self.android.text("language.body").into());
+            ui.set_setup_button(self.android.text("language.continue").into());
+            ui.set_setup_languages(ModelRc::new(VecModel::from(
+                self.android.language_choices(),
+            )));
+            ui.set_setup_language(self.android.language_index());
+        } else if key.is_empty() {
+            ui.set_setup_title("".into());
+            ui.set_setup_body("".into());
+            ui.set_setup_button("".into());
+        } else {
+            ui.set_setup_title(self.android.text(&format!("setup.{key}.title")).into());
+            ui.set_setup_body(self.android.text(&format!("setup.{key}.body")).into());
+            ui.set_setup_button(
+                if declined {
+                    self.android.text("setup.retry")
+                } else {
+                    self.android.text(&format!("setup.{key}.button"))
+                }
+                .into(),
+            );
+        }
+        ui.set_setup_icon(ICONS[index as usize]);
         ui.set_setup_declined(declined);
         ui.set_setup_secondary(declined);
         ui.set_setup_page(index);
+        self.android.apply_copy(ui);
     }
 }

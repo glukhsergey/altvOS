@@ -47,18 +47,16 @@ jobs:
           rustup default stable
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
           cargo install cargo-ndk --version 4.1.2 --locked
-      - name: Test update policy
-        run: |
-          javac -d "$RUNNER_TEMP" app/src/main/java/com/altvos/UpdatePolicy.java scripts/UpdatePolicyTest.java
-          java -ea -cp "$RUNNER_TEMP" com.altvos.UpdatePolicyTest
-      - name: Test wallpaper policy
-        run: |
-          javac -d "$RUNNER_TEMP" app/src/main/java/com/altvos/WallpaperPolicy.java scripts/WallpaperPolicyTest.java
-          java -ea -cp "$RUNNER_TEMP" com.altvos.WallpaperPolicyTest
       - name: Test launcher navigation
         run: cargo test --locked
       - name: Build universal and per-ABI APKs
         run: gradle --no-daemon -PallApks=true :app:assembleDebug
+      - name: Run Java tests
+        if: inputs.release_tag == '' || hashFiles('scripts/test_java.sh') != ''
+        run: bash scripts/test_java.sh debug
+      - name: Check release lint
+        if: inputs.release_tag == '' || hashFiles('scripts/test_java.sh') != ''
+        run: gradle --no-daemon -PallApks=true :app:lintRelease
       - name: Check APK architectures
         run: python3 scripts/check_apks.py app/build/outputs/apk/debug
       - name: Upload APKs

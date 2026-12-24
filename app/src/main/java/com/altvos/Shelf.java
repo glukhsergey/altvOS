@@ -28,31 +28,7 @@ import java.util.concurrent.Future;
 
 // Only use rows visible to the launcher. Some TV providers restrict both tables.
 final class Shelf {
-    static final class Card {
-        final String title;
-        final String link, video;
-        boolean refreshing;
-        String section = "";
-        Card(DataInputStream in) throws IOException {
-            title = in.readUTF();
-            link = in.readUTF();
-            video = in.readUTF();
-            poster = in.readUTF();
-            detail = in.readUTF();
-            continuation = in.readBoolean();
-            progress = in.readFloat();
-            refreshing = true;
-        }
-
-        void write(DataOutputStream out) throws IOException {
-            out.writeUTF(title);
-            out.writeUTF(link);
-            out.writeUTF(video);
-            out.writeUTF(poster == null ? "" : poster);
-            out.writeUTF(detail);
-            out.writeBoolean(continuation);
-            out.writeFloat(progress);
-        }
+    static class Artwork {
         Bitmap pixels;
 
         // The native loader lends this buffer only for the duration of this call.
@@ -80,7 +56,33 @@ final class Shelf {
                 return true;
             } finally { src.recycle(); }
         }
+    }
 
+    static final class Card extends Artwork {
+        final String title;
+        final String link, video;
+        boolean refreshing;
+        String section = "";
+        Card(DataInputStream in) throws IOException {
+            title = in.readUTF();
+            link = in.readUTF();
+            video = in.readUTF();
+            poster = in.readUTF();
+            detail = in.readUTF();
+            continuation = in.readBoolean();
+            progress = in.readFloat();
+            refreshing = true;
+        }
+
+        void write(DataOutputStream out) throws IOException {
+            out.writeUTF(title);
+            out.writeUTF(link);
+            out.writeUTF(video);
+            out.writeUTF(poster == null ? "" : poster);
+            out.writeUTF(detail);
+            out.writeBoolean(continuation);
+            out.writeFloat(progress);
+        }
         final String poster;
         final boolean continuation;
         final String detail;
@@ -92,12 +94,13 @@ final class Shelf {
             String clip = row.isNull(9) ? "" : row.getString(9);
             this.video = clip.startsWith("https://") ? clip : "";
             String art = row.getString(3);
-            this.poster = art == null || art.isEmpty() ? row.getString(4) : art;
+            this.poster = art == null || art.isEmpty() ? (row.isNull(4) ? "" : row.getString(4)) : art;
             String season = row.getString(5), episode = row.getString(6);
-            String label = season == null || season.isEmpty() ? "" : "Сезон " + season;
-            if (episode != null && !episode.isEmpty()) {
-                label += (label.isEmpty() ? "Серия " : ", серия ") + episode;
-            }
+            boolean hasSeason = season != null && !season.isEmpty();
+            boolean hasEpisode = episode != null && !episode.isEmpty();
+            String label = hasSeason && hasEpisode ? Language.t("shelf.season_episode", season, episode)
+                    : hasSeason ? Language.t("shelf.season", season)
+                    : hasEpisode ? Language.t("shelf.episode", episode) : "";
             this.detail = label;
             long total = row.getLong(7);
             this.progress = continuation && total > 0 && !row.isNull(8)
@@ -110,6 +113,10 @@ final class Shelf {
     private Future<?> scheduled;
     private CancellationSignal current;
     private Card[] result;
+    private CancellationSignal neighbor;
+    private Artwork neighborResult;
+    // Two full posters, the partially visible third and its next neighbor.
+    private static final int INITIAL = 4;
     private static final int LIMIT = 4;
     private static final String[] COLUMNS = {"package_name", "title", "intent_uri",
             "poster_art_uri", "thumbnail_uri", "season_display_number", "episode_display_number",
@@ -201,6 +208,7 @@ final class Shelf {
     }
 
     synchronized void request(ContentResolver resolver, String pkg, boolean haveModel, boolean force) {
+        cancelNeighbor();
         if (current != null) current.cancel();
         if (scheduled != null) scheduled.cancel(false);
         recycle(result);
@@ -230,6 +238,18 @@ final class Shelf {
                 for (Card c : cards) c.refreshing = false;
             } else save(pkg,cards,signal);
             load(resolver,cards,signal,false);
+            // The initially focused package may be skipped by prepare().
+            // Warm the rest without retaining any additional decoded pixels.
+            if (cards.length > INITIAL && !signal.isCanceled()) {
+                Card[] snapshot = cards;
+                warm.execute(() -> {
+                    for (int i = INITIAL; i < snapshot.length; ++i) {
+                        if (signal.isCanceled()) return;
+                        String path = snapshot[i].poster;
+                        if (path.startsWith("https://")) artwork(resolver, path, signal, false, true);
+                    }
+                });
+            }
         });
     }
 
@@ -292,12 +312,25 @@ final class Shelf {
         }
     }
 
+    // Only the first card for each URI owns pixels. Rust shares the
+    // immutable raster, while title, link and progress stay per card.
+    static ArrayList<Card> initialPosters(Card[] cards) {
+        ArrayList<Card> first = new ArrayList<>(INITIAL);
+        HashSet<String> seen = new HashSet<>();
+        for (int i = 0; i < Math.min(INITIAL, cards.length); ++i) {
+            Card card = cards[i];
+            if (!card.poster.isEmpty() && seen.add(card.poster)) first.add(card);
+        }
+        return first;
+    }
+
     private void load(ContentResolver resolver, Card[] cards, CancellationSignal signal, boolean local) {
         // Only unpublished results belong to the producer. cards() transfers ownership to JNI.
         boolean published = false;
         try {
             ArrayList<Future<?>> tasks = new ArrayList<>();
-            for (Card card : cards) {
+            ArrayList<Card> first = initialPosters(cards);
+            for (Card card : first) {
                 if (signal.isCanceled()) return;
                 tasks.add(images.submit(() -> {
                     if (signal.isCanceled()) return;
@@ -317,7 +350,7 @@ final class Shelf {
             }
             synchronized (this) {
                 if (signal.isCanceled()) return;
-                if (local && Arrays.stream(cards).anyMatch(c -> c.pixels == null)) {
+                if (local && first.stream().anyMatch(c -> c.pixels == null)) {
                     for (Card c : cards) c.refreshing = true;
                 }
                 recycle(result);
@@ -446,6 +479,39 @@ final class Shelf {
         finally { if (connection != null) connection.disconnect(); }
     }
 
+    // A single replaceable look-ahead request. Neither networking nor decoding
+    // runs on the event loop or on the JNI worker used by the app grid.
+    private void cancelNeighbor() {
+        if (neighbor != null) neighbor.cancel();
+        neighbor = null;
+        if (neighborResult != null && neighborResult.pixels != null) neighborResult.pixels.recycle();
+        neighborResult = null;
+    }
+
+    synchronized void requestNeighbor(ContentResolver resolver, String path) {
+        cancelNeighbor();
+        if (path.isEmpty()) return;
+        CancellationSignal signal = neighbor = new CancellationSignal();
+        images.execute(() -> {
+            if (signal.isCanceled()) return;
+            Artwork art = new Artwork();
+            art.pixels = artwork(resolver, path, signal, false, false);
+            synchronized (this) {
+                if (signal.isCanceled()) {
+                    if (art.pixels != null) art.pixels.recycle();
+                } else {
+                    neighborResult = art; // A null bitmap means a completed miss.
+                }
+            }
+        });
+    }
+
+    synchronized Artwork takeNeighbor() {
+        Artwork art = neighborResult;
+        neighborResult = null;
+        return art;
+    }
+
     synchronized Card[] cards() {
         Card[] snapshot = result;
         result = null;
@@ -458,6 +524,7 @@ final class Shelf {
 
     synchronized void background() {
         trim();
+        cancelNeighbor();
         if (current != null) current.cancel();
         if (scheduled != null) scheduled.cancel(false);
         recycle(result);

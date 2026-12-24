@@ -2,6 +2,11 @@ plugins {
     id("com.android.application") version "8.9.2"
 }
 
+dependencies {
+    compileOnly("androidx.annotation:annotation:1.8.1")
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
+}
+
 val allApks = providers.gradleProperty("allApks").orNull == "true"
 val androidAbis = if (!allApks) listOf("armeabi-v7a") else listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 val minimumAndroidApi = 26
@@ -18,8 +23,8 @@ android {
         applicationId = "com.altvos"
         minSdk = minimumAndroidApi
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.3"
     }
 
     splits {

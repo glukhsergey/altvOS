@@ -23,7 +23,7 @@ final class GithubRelease {
     GithubRelease(String json) throws JSONException, IOException {
         JSONObject release = new JSONObject(json);
         if (release.getBoolean("draft") || release.getBoolean("prerelease"))
-            throw new UpdateError("Релиз не является стабильным");
+            throw new UpdateError("update.unstable");
         String tag = release.getString("tag_name");
         version = UpdatePolicy.version(tag);
         notes = release.isNull("body") ? "" : release.getString("body").trim();
@@ -52,13 +52,13 @@ final class GithubRelease {
         HttpsURLConnection connection = connect("https://api.github.com/repos/" + REPO + "/releases/latest");
         try {
             int status = connection.getResponseCode();
-            if (status == 404) throw new UpdateError("На GitHub пока нет доступного стабильного релиза altvOS.");
-            if (status != 200) throw new UpdateError("GitHub вернул ошибку " + status);
+            if (status == 404) throw new UpdateError("update.no_release");
+            if (status != 200) throw new UpdateError("update.http:" + status);
             try (InputStream input = connection.getInputStream()) {
                 ByteArrayOutputStream data = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];
                 for (int count; (count = input.read(buffer)) != -1;) {
-                    if (data.size() + count > 512 * 1024) throw new UpdateError("Слишком большой ответ GitHub");
+                    if (data.size() + count > 512 * 1024) throw new UpdateError("update.too_large");
                     data.write(buffer, 0, count);
                 }
                 return data.toString("UTF-8");
@@ -67,10 +67,10 @@ final class GithubRelease {
     }
 
     void download(Context context, File apk, IntConsumer progress) throws Exception {
-        if (size <= 0 || size > 512L * 1024 * 1024) throw new UpdateError("Нет подходящего APK");
+        if (size <= 0 || size > 512L * 1024 * 1024) throw new UpdateError("update.no_compatible");
         HttpsURLConnection connection = connect(url);
         try {
-            if (connection.getResponseCode() != 200) throw new UpdateError("APK недоступен на GitHub");
+            if (connection.getResponseCode() != 200) throw new UpdateError("update.apk_unavailable");
             try (InputStream input = connection.getInputStream();
                  FileOutputStream output = new FileOutputStream(apk)) {
                 UpdatePolicy.copy(input, output, size, progress);
@@ -85,9 +85,9 @@ final class GithubRelease {
                     break;
                 }
             }
-            if (!compatible) throw new UpdateError("APK не поддерживает архитектуру устройства");
+            if (!compatible) throw new UpdateError("update.bad_abi");
         } catch (java.util.zip.ZipException invalid) {
-            throw new UpdateError("Загруженный APK повреждён");
+            throw new UpdateError("update.corrupt");
         }
 
         PackageManager pm = context.getPackageManager();
@@ -95,12 +95,12 @@ final class GithubRelease {
         PackageInfo installed = pm.getPackageInfo(context.getPackageName(), flags);
         PackageInfo candidate = pm.getPackageArchiveInfo(apk.getPath(), flags);
         if (candidate == null || !installed.packageName.equals(candidate.packageName))
-            throw new UpdateError("APK повреждён или принадлежит другому приложению");
+            throw new UpdateError("update.wrong_app");
         if (!version.equals(candidate.versionName) || !UpdatePolicy.newer(version, installed.versionName)
                 || code(candidate) <= code(installed))
-            throw new UpdateError("Версия APK не подходит для обновления");
+            throw new UpdateError("update.bad_version");
         if (!UpdatePolicy.sameSigners(signers(installed), signers(candidate)))
-            throw new UpdateError("Подпись APK отличается от установленной версии altvOS");
+            throw new UpdateError("update.bad_signature");
     }
 
     private static Signature[] signers(PackageInfo info) {

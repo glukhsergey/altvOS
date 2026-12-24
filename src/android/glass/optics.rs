@@ -21,6 +21,7 @@ pub(super) struct Optics {
     sheet: Option<(glow::Texture, [i32; 2])>,
     clock: glow::Texture,
     poster: Option<Image>,
+    poster_tex: Option<(Image, glow::Texture)>,
     last: Option<(Scene, f32, i32, f32, f32)>,
 }
 
@@ -55,6 +56,7 @@ impl Optics {
                 sheet: None,
                 clock: target(CLOCK)?,
                 poster: None,
+                poster_tex: None,
                 last: None,
             })
         })();
@@ -95,6 +97,27 @@ impl Optics {
     pub fn invalidate(&mut self) {
         self.poster = None;
         self.last = None;
+    }
+
+    pub(super) fn drop_poster_tex(&mut self, gl: &Context) {
+        if let Some((_, texture)) = self.poster_tex.take() {
+            unsafe {
+                gl.delete_texture(texture);
+            }
+        }
+    }
+
+    fn poster_texture(&mut self, gl: &Context) -> Option<glow::Texture> {
+        let image = self.poster.clone()?;
+        if let Some((cached, texture)) = &self.poster_tex
+            && *cached == image
+        {
+            return Some(*texture);
+        }
+        self.drop_poster_tex(gl);
+        let texture = upload(gl, image.clone()).ok()?;
+        self.poster_tex = Some((image, texture));
+        Some(texture)
     }
 
     pub fn clear_sheet(&mut self, gl: &Context, ui: &Launcher) {
@@ -201,10 +224,9 @@ impl Optics {
                 // poster is the only one under the controls, at (8.28,1.65).
                 attach(self.field);
                 gl.active_texture(glow::TEXTURE2);
-                let poster = self
-                    .poster
-                    .as_ref()
-                    .and_then(|img| upload(gl, img.clone()).ok());
+                // The overlay poster stays stories[1] while the shelf scrolls.
+                // Reuse the uploaded texture until that image itself changes.
+                let poster = self.poster_texture(gl);
                 if let Some(t) = poster {
                     gl.bind_texture(glow::TEXTURE_2D, Some(t));
                     gl.uniform_4_f32(Some(&self.card), 8.28, 1.65, 6.92, 3.8925);
@@ -215,9 +237,6 @@ impl Optics {
                 gl.uniform_4_f32(Some(&self.region), 10.4, 0., 5.6, 6.4);
                 gl.viewport(0, 0, FIELD[0], FIELD[1]);
                 gl.draw_arrays(glow::TRIANGLES, 0, 3);
-                if let Some(t) = poster {
-                    gl.delete_texture(t);
-                }
                 gl.uniform_4_f32(Some(&self.region), 0., 0., 0., 0.);
             }
             let output = self.sheet.map_or(self.clock, |(t, _)| t);
@@ -315,6 +334,7 @@ impl Optics {
             for t in [self.clock, self.field]
                 .into_iter()
                 .chain(self.sheet.map(|(t, _)| t))
+                .chain(self.poster_tex.map(|(_, t)| t))
             {
                 gl.delete_texture(t);
             }
