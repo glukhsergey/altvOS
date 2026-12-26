@@ -2,6 +2,7 @@ package com.altvos;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.annotation.SuppressLint;
 import android.app.ActivityOptions;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -110,11 +111,12 @@ public final class PowerMenuService extends AccessibilityService {
     }
 
     @SuppressWarnings("deprecation")
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private void registerHomeKeyReceiver() {
         if (receiverRegistered) return;
         try {
             IntentFilter filter = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
-            if (Build.VERSION.SDK_INT >= 33) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(homeKeyReceiver, filter, Context.RECEIVER_EXPORTED);
             } else {
                 registerReceiver(homeKeyReceiver, filter);
