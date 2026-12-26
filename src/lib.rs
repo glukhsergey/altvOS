@@ -12,3 +12,6 @@ mod window;
 
 #[cfg(any(target_os = "android", test))]
 mod visibility;
+
+#[cfg(any(target_os = "android", test))]
+mod transition;

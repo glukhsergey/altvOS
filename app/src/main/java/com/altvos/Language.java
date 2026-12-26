@@ -92,10 +92,10 @@ final class Language {
 
     static boolean hasAll(String key) {
         for (String code : CODES) if (!table(code).containsKey(key)) return false;
-        return RU.containsKey(key);
+        return table("ru").containsKey(key);
     }
 
-    static Iterable<String> keys() { return RU.keySet(); }
+    static Iterable<String> keys() { return table("ru").keySet(); }
 
     private static boolean known(String code) {
         if (AUTO.equals(code)) return true;
@@ -108,13 +108,13 @@ final class Language {
         table = table(resolved);
     }
 
-    private static HashMap<String, String> table(String code) {
+    private static synchronized HashMap<String, String> table(String code) {
         switch (code) {
-            case "ru": return RU;
-            case "zh-Hans": return ZH_HANS;
-            case "zh-Hant": return ZH_HANT;
-            case "ar": return AR;
-            default: return EN;
+            case "ru": return ruMap != null ? ruMap : (ruMap = ru());
+            case "zh-Hans": return zhHansMap != null ? zhHansMap : (zhHansMap = zhHans());
+            case "zh-Hant": return zhHantMap != null ? zhHantMap : (zhHantMap = zhHant());
+            case "ar": return arMap != null ? arMap : (arMap = ar());
+            default: return enMap != null ? enMap : (enMap = en());
         }
     }
 
@@ -122,14 +122,14 @@ final class Language {
         map.put(key, value);
     }
 
-    private static final HashMap<String, String> RU = ru();
-    private static final HashMap<String, String> EN = en();
-    private static final HashMap<String, String> ZH_HANS = zhHans();
-    private static final HashMap<String, String> ZH_HANT = zhHant();
-    private static final HashMap<String, String> AR = ar();
+    private static HashMap<String, String> ruMap;
+    private static HashMap<String, String> enMap;
+    private static HashMap<String, String> zhHansMap;
+    private static HashMap<String, String> zhHantMap;
+    private static HashMap<String, String> arMap;
 
     static {
-        table = EN;
+        table = table("en");
     }
 
     private static HashMap<String, String> ru() {
@@ -181,8 +181,31 @@ final class Language {
         put(m, "settings.wall_change", "Смена обоев");
         put(m, "settings.dim", "Затемнение");
         put(m, "settings.next_wall", "Следующие обои");
+        put(m, "settings.theme", "Тема");
+        put(m, "theme.light", "Светлая");
+        put(m, "theme.dark", "Тёмная");
+        put(m, "theme.auto", "Авто");
+        put(m, "settings.screensaver_wall", "Заставка и обои");
+        put(m, "settings.updates", "Обновление ПО");
+        put(m, "section.info", "ИНФО");
+        put(m, "section.maintenance", "ОБСЛУЖИВАНИЕ");
+        put(m, "section.display", "ЭКРАН И ЗВУК");
+        put(m, "section.video", "ВИДЕО");
+        put(m, "section.audio", "АУДИО");
+        put(m, "section.sleep", "ЭКРАН И СОН");
+        put(m, "section.region", "ЯЗЫК И РЕГИОН");
+        put(m, "section.privacy", "КОНФИДЕНЦИАЛЬНОСТЬ");
+        put(m, "section.wallpaper", "ОБОИ");
+        put(m, "section.screensaver", "ЗАСТАВКА");
+        put(m, "section.remote", "ПУЛЬТ И УПРАВЛЕНИЕ");
+        put(m, "section.devices", "ПОДКЛЮЧЁННЫЕ");
+        put(m, "section.manage", "УПРАВЛЕНИЕ");
+        put(m, "section.launcher", "ЛАУНЧЕР");
+        put(m, "section.system", "СИСТЕМА");
+        put(m, "section.connection", "ПОДКЛЮЧЕНИЕ");
+        put(m, "section.storage", "ХРАНИЛИЩЕ");
+        put(m, "section.installed", "ПРИЛОЖЕНИЯ");
         put(m, "settings.shelf_recs", "Рекомендации Top Shelf");
-        put(m, "settings.youtube", "Фирменный фон YouTube");
         put(m, "settings.glass", "Стеклянная панель Dock");
         put(m, "settings.zoom", "Увеличение плиток");
         put(m, "settings.clock", "Часы на главном экране");
@@ -217,6 +240,8 @@ final class Language {
         put(m, "settings.all_apps", "Все приложения Android");
         put(m, "settings.default_apps", "Приложения по умолчанию");
         put(m, "settings.home", "Домашний экран");
+        put(m, "settings.home_override", "Перехват кнопки «Домой»");
+        put(m, "settings.home_override_service", "Нужна служба");
         put(m, "settings.setup", "Мастер первоначальной настройки");
         put(m, "settings.auto_updates", "Автопроверка обновлений altvOS");
         put(m, "settings.check_updates", "Проверить обновления");
@@ -503,8 +528,31 @@ final class Language {
         put(m, "settings.wall_change", "Change Wallpaper");
         put(m, "settings.dim", "Dimming");
         put(m, "settings.next_wall", "Next Wallpaper");
+        put(m, "settings.theme", "Theme");
+        put(m, "theme.light", "Light");
+        put(m, "theme.dark", "Dark");
+        put(m, "theme.auto", "Automatic");
+        put(m, "settings.screensaver_wall", "Screen Saver & Wallpaper");
+        put(m, "settings.updates", "Software Updates");
+        put(m, "section.info", "INFO");
+        put(m, "section.maintenance", "MAINTENANCE");
+        put(m, "section.display", "VIDEO AND AUDIO");
+        put(m, "section.video", "VIDEO");
+        put(m, "section.audio", "AUDIO");
+        put(m, "section.sleep", "SLEEP");
+        put(m, "section.region", "LANGUAGE AND REGION");
+        put(m, "section.privacy", "PRIVACY");
+        put(m, "section.wallpaper", "WALLPAPER");
+        put(m, "section.screensaver", "SCREEN SAVER");
+        put(m, "section.remote", "REMOTE AND CONTROL");
+        put(m, "section.devices", "DEVICES");
+        put(m, "section.manage", "MANAGEMENT");
+        put(m, "section.launcher", "LAUNCHER");
+        put(m, "section.system", "SYSTEM");
+        put(m, "section.connection", "CONNECTION");
+        put(m, "section.storage", "STORAGE");
+        put(m, "section.installed", "INSTALLED");
         put(m, "settings.shelf_recs", "Top Shelf Recommendations");
-        put(m, "settings.youtube", "YouTube Brand Background");
         put(m, "settings.glass", "Dock Glass Panel");
         put(m, "settings.zoom", "Tile Zoom");
         put(m, "settings.clock", "Home Screen Clock");
@@ -539,6 +587,8 @@ final class Language {
         put(m, "settings.all_apps", "All Android Apps");
         put(m, "settings.default_apps", "Default Apps");
         put(m, "settings.home", "Home Screen");
+        put(m, "settings.home_override", "Override Home Button");
+        put(m, "settings.home_override_service", "Enable Service");
         put(m, "settings.setup", "Setup Assistant");
         put(m, "settings.auto_updates", "Automatically Check for altvOS Updates");
         put(m, "settings.check_updates", "Check for Updates");
@@ -825,8 +875,31 @@ final class Language {
         put(m, "settings.wall_change", "更换壁纸");
         put(m, "settings.dim", "变暗");
         put(m, "settings.next_wall", "下一张壁纸");
+        put(m, "settings.theme", "主题");
+        put(m, "theme.light", "浅色");
+        put(m, "theme.dark", "深色");
+        put(m, "theme.auto", "自动");
+        put(m, "settings.screensaver_wall", "屏保与壁纸");
+        put(m, "settings.updates", "软件更新");
+        put(m, "section.info", "信息");
+        put(m, "section.maintenance", "维护");
+        put(m, "section.display", "视频与音频");
+        put(m, "section.video", "视频");
+        put(m, "section.audio", "音频");
+        put(m, "section.sleep", "屏幕与睡眠");
+        put(m, "section.region", "语言与地区");
+        put(m, "section.privacy", "隐私");
+        put(m, "section.wallpaper", "壁纸");
+        put(m, "section.screensaver", "屏保");
+        put(m, "section.remote", "遥控器与控制");
+        put(m, "section.devices", "已连接设备");
+        put(m, "section.manage", "管理");
+        put(m, "section.launcher", "启动器");
+        put(m, "section.system", "系统");
+        put(m, "section.connection", "连接");
+        put(m, "section.storage", "存储空间");
+        put(m, "section.installed", "已安装");
         put(m, "settings.shelf_recs", "Top Shelf 推荐");
-        put(m, "settings.youtube", "YouTube 品牌背景");
         put(m, "settings.glass", "Dock 玻璃面板");
         put(m, "settings.zoom", "磁贴放大");
         put(m, "settings.clock", "主屏幕时钟");
@@ -861,6 +934,8 @@ final class Language {
         put(m, "settings.all_apps", "全部 Android 应用");
         put(m, "settings.default_apps", "默认应用");
         put(m, "settings.home", "主屏幕");
+        put(m, "settings.home_override", "接管主页键");
+        put(m, "settings.home_override_service", "需要开启服务");
         put(m, "settings.setup", "初始设置助理");
         put(m, "settings.auto_updates", "自动检查 altvOS 更新");
         put(m, "settings.check_updates", "检查更新");
@@ -1147,8 +1222,31 @@ final class Language {
         put(m, "settings.wall_change", "更換桌布");
         put(m, "settings.dim", "變暗");
         put(m, "settings.next_wall", "下一張桌布");
+        put(m, "settings.theme", "主題");
+        put(m, "theme.light", "淺色");
+        put(m, "theme.dark", "深色");
+        put(m, "theme.auto", "自動");
+        put(m, "settings.screensaver_wall", "螢幕保護與桌布");
+        put(m, "settings.updates", "軟體更新");
+        put(m, "section.info", "資訊");
+        put(m, "section.maintenance", "維護");
+        put(m, "section.display", "視訊與音訊");
+        put(m, "section.video", "視訊");
+        put(m, "section.audio", "音訊");
+        put(m, "section.sleep", "螢幕與睡眠");
+        put(m, "section.region", "語言與地區");
+        put(m, "section.privacy", "隱私權");
+        put(m, "section.wallpaper", "桌布");
+        put(m, "section.screensaver", "螢幕保護");
+        put(m, "section.remote", "遙控器與控制");
+        put(m, "section.devices", "已連線裝置");
+        put(m, "section.manage", "管理");
+        put(m, "section.launcher", "啟動器");
+        put(m, "section.system", "系統");
+        put(m, "section.connection", "連線");
+        put(m, "section.storage", "儲存空間");
+        put(m, "section.installed", "已安裝");
         put(m, "settings.shelf_recs", "Top Shelf 推薦");
-        put(m, "settings.youtube", "YouTube 品牌背景");
         put(m, "settings.glass", "Dock 玻璃面板");
         put(m, "settings.zoom", "圖磚放大");
         put(m, "settings.clock", "主畫面時鐘");
@@ -1183,6 +1281,8 @@ final class Language {
         put(m, "settings.all_apps", "全部 Android 應用程式");
         put(m, "settings.default_apps", "預設應用程式");
         put(m, "settings.home", "主畫面");
+        put(m, "settings.home_override", "接管主頁鍵");
+        put(m, "settings.home_override_service", "需要開啟服務");
         put(m, "settings.setup", "初始設定輔助程式");
         put(m, "settings.auto_updates", "自動檢查 altvOS 更新");
         put(m, "settings.check_updates", "檢查更新");
@@ -1469,8 +1569,31 @@ final class Language {
         put(m, "settings.wall_change", "تغيير الخلفية");
         put(m, "settings.dim", "التعتيم");
         put(m, "settings.next_wall", "الخلفية التالية");
+        put(m, "settings.theme", "السمة");
+        put(m, "theme.light", "فاتح");
+        put(m, "theme.dark", "داكن");
+        put(m, "theme.auto", "تلقائي");
+        put(m, "settings.screensaver_wall", "شاشة التوقف والخلفيات");
+        put(m, "settings.updates", "تحديثات البرامج");
+        put(m, "section.info", "معلومات");
+        put(m, "section.maintenance", "الصيانة");
+        put(m, "section.display", "الفيديو والصوت");
+        put(m, "section.video", "الفيديو");
+        put(m, "section.audio", "الصوت");
+        put(m, "section.sleep", "الشاشة والسكون");
+        put(m, "section.region", "اللغة والمنطقة");
+        put(m, "section.privacy", "الخصوصية");
+        put(m, "section.wallpaper", "الخلفيات");
+        put(m, "section.screensaver", "شاشة التوقف");
+        put(m, "section.remote", "جهاز التحكم");
+        put(m, "section.devices", "الأجهزة المتصلة");
+        put(m, "section.manage", "الإدارة");
+        put(m, "section.launcher", "المُشغّل");
+        put(m, "section.system", "النظام");
+        put(m, "section.connection", "الاتصال");
+        put(m, "section.storage", "التخزين");
+        put(m, "section.installed", "المثبتة");
         put(m, "settings.shelf_recs", "توصيات Top Shelf");
-        put(m, "settings.youtube", "خلفية YouTube");
         put(m, "settings.glass", "لوحة Dock الزجاجية");
         put(m, "settings.zoom", "تكبير البلاطات");
         put(m, "settings.clock", "ساعة الشاشة الرئيسية");
@@ -1505,6 +1628,8 @@ final class Language {
         put(m, "settings.all_apps", "كل تطبيقات Android");
         put(m, "settings.default_apps", "التطبيقات الافتراضية");
         put(m, "settings.home", "الشاشة الرئيسية");
+        put(m, "settings.home_override", "تجاوز زر الشاشة الرئيسية");
+        put(m, "settings.home_override_service", "تفعيل الخدمة");
         put(m, "settings.setup", "مساعد الإعداد");
         put(m, "settings.auto_updates", "التحقق تلقائيًا من تحديثات altvOS");
         put(m, "settings.check_updates", "التحقق من التحديثات");
