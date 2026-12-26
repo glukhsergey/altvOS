@@ -128,9 +128,6 @@ jobs:
           done
       - name: Check signed APK architectures
         run: python3 scripts/check_apks.py signed --release
-      # v0.2.0 only recognizes app-<abi>-release.apk or this universal fallback.
-      - name: Keep updates available for v0.2.0
-        run: cp "signed/altvOS-universal-${RELEASE_TAG#v}-release.apk" signed/app-universal-release.apk
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
