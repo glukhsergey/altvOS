@@ -91,7 +91,9 @@ final class DeviceSettings {
         return bits
                 | (host.walls.enabled() ? 32 : 0)
                 | (host.walls.value("dim") << 6)
-                | (isLightTheme() ? 512 : 0);
+                | (isLightTheme() ? 512 : 0)
+                | (prefs.getBoolean("glow", true) ? 1024 : 0)
+                | (prefs.getBoolean("motion", true) ? 2048 : 0);
     }
 
     String caption(String page) {
@@ -341,11 +343,14 @@ final class DeviceSettings {
                 break;
             case "wall":
                 Wallpapers wall = host.walls;
+                int src = wall.source();
                 header(t("section.wallpaper"));
                 add(t("settings.wall"), on(wall.enabled()), "wall:enabled");
-                add(t("settings.source"), wall.local() ? t("settings.photos") : "Wallhaven", "wall:source");
+                add(t("settings.source"), wall.local() ? t("settings.photos") : WallpaperPolicy.sourceName(src), "wall:source");
                 add(t("settings.pick"), wall.value("count") + " / 12", "wall:pick");
-                if (!wall.local()) add(t("settings.category"), t("wall.cat." + wall.value("category")), "wall:category");
+                if (WallpaperPolicy.supportsCategory(src)) {
+                    add(t("settings.category"), t("wall.cat." + WallpaperPolicy.clampCategory(wall.value("category"))), "wall:category");
+                }
                 add(t("settings.wall_change"), t("wall.period." + wall.value("interval")), "wall:interval");
                 add(t("settings.dim"), Language.t("percent", wall.value("dim") * 10), "wall:dim");
                 if (!wall.local() || wall.value("count") > 1) add(t("settings.next_wall"), "", "wall:next");
@@ -360,6 +365,8 @@ final class DeviceSettings {
                 toggle(t("settings.shelf_recs"), "shelf");
                 toggle(t("settings.glass"), "glass");
                 toggle(t("settings.zoom"), "zoom");
+                toggle(t("settings.glow"), "glow");
+                toggle(t("settings.motion"), "motion");
                 toggle(t("settings.clock"), "clock");
                 break;
             case "media":
