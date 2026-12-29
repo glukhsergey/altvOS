@@ -18,3 +18,6 @@ mod visibility;
 
 #[cfg(any(target_os = "android", test))]
 mod transition;
+
+#[cfg(any(target_os = "android", test))]
+mod switcher;

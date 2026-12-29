@@ -84,6 +84,7 @@ final class ProfilePhoto {
                     new String[]{GOOGLE}, null, null, null, null);
             host.startActivityForResult(intent, CHOOSE);
         } catch (RuntimeException unavailable) {
+            android.util.Log.w("altvOS", "Account chooser unavailable", unavailable);
             finishChoice();
         }
     }
@@ -139,14 +140,20 @@ final class ProfilePhoto {
                     } catch (IOException ignored) { /* First load or cache eviction. */ }
                 }
                 synchronized (this) { if (ticket != generation) return; }
-                // The Activity overload handles consent once. A cancelled future ends this attempt.
-                android.os.Bundle auth = interactive
-                        ? manager.getAuthToken(account, SCOPE, null, host, null, null).getResult()
-                        : manager.getAuthToken(account, SCOPE, null, false, null, null).getResult();
-                String token = auth.getString(AccountManager.KEY_AUTHTOKEN);
-                if (token == null || token.isEmpty()) return;
-                String json = new String(download("https://www.googleapis.com/oauth2/v3/userinfo", token),
-                        java.nio.charset.StandardCharsets.UTF_8);
+                String token = authToken(manager, account, interactive);
+                if (token == null) return;
+                byte[] info;
+                try {
+                    info = download("https://www.googleapis.com/oauth2/v3/userinfo", token);
+                } catch (HttpException expired) {
+                    if (expired.code != 401) throw expired;
+                    manager.invalidateAuthToken(GOOGLE, token);
+                    synchronized (this) { if (ticket != generation) return; }
+                    token = authToken(manager, account, interactive);
+                    if (token == null) return;
+                    info = download("https://www.googleapis.com/oauth2/v3/userinfo", token);
+                }
+                String json = new String(info, java.nio.charset.StandardCharsets.UTF_8);
                 Object field = new JSONObject(json).opt("picture");
                 if (!(field instanceof String)) return;
                 String picture = ProfilePhotoPolicy.pictureUrl((String) field);
@@ -165,6 +172,9 @@ final class ProfilePhoto {
             } catch (android.accounts.AuthenticatorException | android.accounts.OperationCanceledException
                     | JSONException | IOException | RuntimeException unavailable) {
                 // Cancellation, unavailable Google services or offline. Never restart consent here.
+                if (!Thread.currentThread().isInterrupted()) {
+                    android.util.Log.w("altvOS", "Profile photo load failed", unavailable);
+                }
             } finally {
                 if (interactive) host.runOnUiThread(() -> {
                     synchronized (this) { if (ticket == generation) finishChoice(); }
@@ -248,6 +258,30 @@ final class ProfilePhoto {
         }
     }
 
+    private String authToken(AccountManager manager, Account account, boolean interactive)
+            throws android.accounts.AuthenticatorException,
+            android.accounts.OperationCanceledException, IOException {
+        // The Activity overload handles consent once. A cancelled future ends this attempt.
+        android.os.Bundle auth = interactive
+                ? manager.getAuthToken(account, SCOPE, null, host, null, null).getResult()
+                : manager.getAuthToken(account, SCOPE, null, false, null, null).getResult();
+        String token = auth == null ? null : auth.getString(AccountManager.KEY_AUTHTOKEN);
+        if (token == null || token.isEmpty()) {
+            android.util.Log.w("altvOS", "Profile photo auth returned no token");
+            return null;
+        }
+        return token;
+    }
+
+    private static final class HttpException extends IOException {
+        final int code;
+
+        HttpException(int code) {
+            super("http " + code);
+            this.code = code;
+        }
+    }
+
     private static byte[] download(String address, String token) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         connection.setConnectTimeout(8000);
@@ -256,7 +290,7 @@ final class ProfilePhoto {
         if (token != null) connection.setRequestProperty("Authorization", "Bearer " + token);
         try {
             int code = connection.getResponseCode();
-            if (code != 200) throw new IOException("http " + code);
+            if (code != 200) throw new HttpException(code);
             try (InputStream in = connection.getInputStream()) {
                 return readAll(in, 512_000);
             }

@@ -93,7 +93,8 @@ final class DeviceSettings {
                 | (host.walls.value("dim") << 6)
                 | (isLightTheme() ? 512 : 0)
                 | (prefs.getBoolean("glow", true) ? 1024 : 0)
-                | (prefs.getBoolean("motion", true) ? 2048 : 0);
+                | (prefs.getBoolean("motion", true) ? 2048 : 0)
+                | (prefs.getBoolean("brands", true) ? 4096 : 0);
     }
 
     String caption(String page) {
@@ -363,6 +364,7 @@ final class DeviceSettings {
                 header(t("section.launcher"));
                 add(t("settings.theme"), t("theme." + themeMode()), "theme");
                 toggle(t("settings.shelf_recs"), "shelf");
+                toggle(t("settings.brands"), "brands");
                 toggle(t("settings.glass"), "glass");
                 toggle(t("settings.zoom"), "zoom");
                 toggle(t("settings.glow"), "glow");
@@ -399,6 +401,16 @@ final class DeviceSettings {
                         !override ? t("off")
                                 : PowerMenuService.ready() ? t("on") : t("settings.home_override_service"),
                         "toggle:homeOverride");
+                boolean switcherOn = PowerMenuService.switcherInterceptEnabled(host);
+                add(t("settings.app_switcher"),
+                        !switcherOn ? t("off")
+                                : PowerMenuService.ready() ? t("on") : t("settings.home_override_service"),
+                        "toggle:switcherIntercept");
+                system(t("settings.usage_access"),
+                        on(AppSwitcherStore.hasUsageAccess(host)),
+                        Settings.ACTION_USAGE_ACCESS_SETTINGS);
+                add(t("settings.open_switcher"), "", "switcher:open");
+                add(t("settings.clear_switcher_cache"), "", "switcher:clear");
                 system(t("settings.hdmi_cec"), "vendor");
                 system(t("settings.bluetooth"), Settings.ACTION_BLUETOOTH_SETTINGS);
                 system(t("settings.hard_keyboard"), Settings.ACTION_HARD_KEYBOARD_SETTINGS);
@@ -480,6 +492,16 @@ final class DeviceSettings {
                 if (next && !PowerMenuService.ready()) {
                     host.startActivity(intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                 }
+            } else if (action.equals("toggle:switcherIntercept")) {
+                boolean next = !PowerMenuService.switcherInterceptEnabled(host);
+                PowerMenuService.setSwitcherInterceptEnabled(host, next);
+                if (next && !PowerMenuService.ready()) {
+                    host.startActivity(intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                }
+            } else if (action.equals("switcher:open")) {
+                host.requestOpenSwitcher("settings", "");
+            } else if (action.equals("switcher:clear")) {
+                AppSwitcherStore.clearCache(host);
             } else if (action.startsWith("toggle:")) {
                 String key = action.substring(7);
                 if (key.equals("photo")) host.profile.toggle();

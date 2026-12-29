@@ -68,7 +68,7 @@ impl Android {
     pub(super) fn preferences(&self, ui: &Launcher) {
         let flags = self
             .call(|env, a| env.call_method(a, "settingsFlags", "()I", &[])?.i())
-            .unwrap_or(3087);
+            .unwrap_or(7183);
         ui.set_custom_wall(flags & 32 != 0);
         ui.set_wall_dim(((flags >> 6) & 7) as f32 * 0.1);
         ui.set_check_wall(true);
@@ -80,6 +80,7 @@ impl Android {
         ui.set_light_theme(flags & 512 != 0);
         ui.set_enable_glow(flags & 1024 != 0);
         ui.set_enable_motion(flags & 2048 != 0);
+        ui.set_enable_brands(flags & 4096 != 0);
     }
 
     pub(super) fn sync_theme(&self, ui: &Launcher) {
@@ -168,6 +169,10 @@ impl State {
     }
 
     pub(super) fn open_settings(&mut self, ui: &Launcher, from_tile: bool) {
+        if !from_tile {
+            // Collapse Control Center immediately so it never competes with Preferences fade.
+            ui.set_panel_instant_close(true);
+        }
         ui.set_panel(-1);
         ui.set_prepare_menu(false);
         ui.set_closing(false);
@@ -179,12 +184,23 @@ impl State {
         }];
         self.show_page(ui, 0);
         if !ui.get_settings_title().is_empty() {
+            if from_tile || !ui.get_enable_motion() || !ui.get_frame_notifications() {
+                ui.set_menu_fade_mode(0);
+                ui.set_settings_open(1.0);
+            } else {
+                ui.set_settings_open(0.0);
+                ui.set_preparing_transition(true);
+                ui.set_menu_fade_mode(1);
+            }
             ui.set_settings_shown(true);
+            ui.window().request_redraw();
         }
     }
 
     pub(super) fn finish_settings_close(&mut self, ui: &Launcher) {
         self.settings.from_tile = false;
+        ui.set_menu_fade_mode(0);
+        ui.set_settings_open(0.0);
         ui.set_settings_shown(false);
         ui.set_settings_title("".into());
         ui.set_settings_rows(ModelRc::default());
@@ -268,6 +284,7 @@ impl State {
             } else if self.settings.from_tile
                 && self.focused_app().is_some_and(|a| a.package == PACKAGE)
             {
+                ui.set_menu_fade_mode(0);
                 ui.set_settings_shown(false);
                 ui.set_transition_progress(1.0);
                 ui.set_preparing_transition(true);
@@ -275,6 +292,12 @@ impl State {
                 ui.set_closing(true);
             } else {
                 ui.set_settings_shown(false);
+                if ui.get_enable_motion() && ui.get_frame_notifications() {
+                    ui.set_menu_fade_mode(2);
+                    ui.window().request_redraw();
+                } else {
+                    self.finish_settings_close(ui);
+                }
             }
             return;
         }
@@ -301,6 +324,14 @@ impl State {
             ui.set_settings_title("".into());
             ui.set_settings_rows(ModelRc::default());
             self.setup(ui, 3);
+        } else if row.action == "switcher:open" {
+            self.settings.stack.clear();
+            self.settings.from_tile = false;
+            ui.set_closing(false);
+            ui.set_settings_shown(false);
+            ui.set_settings_title("".into());
+            ui.set_settings_rows(ModelRc::default());
+            self.open_switcher(ui, "");
         } else if let Some(id) = row.action.strip_prefix("page:") {
             if let Some(page) = self.settings.stack.last_mut() {
                 page.selected = index;
@@ -330,6 +361,7 @@ impl State {
             } else if row.action.starts_with("timeout:") && ui.get_section() == "interval" {
                 self.setting(ui, -1, 0);
             } else if row.action == "theme"
+                || row.action == "switcher:clear"
                 || row.action.starts_with("toggle:")
                 || row.action.starts_with("wall:")
                 || row.action.starts_with("timeout:")
