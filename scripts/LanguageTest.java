@@ -1,11 +1,43 @@
 package com.altvos;
 
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class LanguageTest {
-    public static void main(String[] args) {
-        assert "ru".equals(Language.resolve(new Locale("ru", "RU")));
+    private static final Pattern FORMAT_SPEC = Pattern.compile("%(?:\\d+\\$)?[-#+ 0,(]*\\d*(?:\\.\\d+)?[a-zA-Z%]");
+
+    private static List<String> formatSpecs(String value) {
+        List<String> specs = new ArrayList<>();
+        Matcher matcher = FORMAT_SPEC.matcher(value);
+        while (matcher.find()) {
+            String token = matcher.group();
+            if (!"%%".equals(token)) specs.add(token);
+        }
+        return specs;
+    }
+
+    public static void main(String[] args) throws Exception {
+        // Order: English first, Russian second, then es, tr, zh-Hans, zh-Hant, ar.
+        assert "en".equals(Language.CODES[0]);
+        assert "ru".equals(Language.CODES[1]);
+        assert "English".equals(Language.NATIVES[0]);
+        assert "Русский".equals(Language.NATIVES[1]);
+        assert Language.CODES.length == 7;
+        assert Language.CODES.length == Language.NATIVES.length;
+
+        // Resolution across all supported locales and variants.
         assert "en".equals(Language.resolve(Locale.US));
+        assert "ru".equals(Language.resolve(new Locale("ru", "RU")));
+        assert "es".equals(Language.resolve(new Locale("es", "ES")));
+        assert "es".equals(Language.resolve(new Locale("es", "MX")));
+        assert "es".equals(Language.resolve(new Locale("es", "419")));
+        assert "tr".equals(Language.resolve(new Locale("tr", "TR")));
+        assert "tr".equals(Language.resolve(new Locale("tr")));
         assert "ar".equals(Language.resolve(new Locale("ar", "SA")));
         assert "zh-Hans".equals(Language.resolve(Locale.SIMPLIFIED_CHINESE));
         assert "zh-Hans".equals(Language.resolve(new Locale("zh", "CN")));
@@ -14,19 +46,65 @@ public final class LanguageTest {
         assert "zh-Hant".equals(Language.resolve(new Locale("zh", "HK")));
         assert "en".equals(Language.resolve(Locale.FRENCH));
         assert "en".equals(Language.resolve(null));
+
         assert Language.indexOf(Language.AUTO) == 0;
         assert "auto".equals(Language.codeAt(0));
-        assert "ar".equals(Language.codeAt(5));
-        assert Language.indexOf("zh-Hant") == 4;
+        assert "en".equals(Language.codeAt(1));
+        assert "ru".equals(Language.codeAt(2));
+        assert "es".equals(Language.codeAt(3));
+        assert "tr".equals(Language.codeAt(4));
+        assert "ar".equals(Language.codeAt(7));
+        assert Language.indexOf("en") == 1;
+        assert Language.indexOf("ru") == 2;
+        assert Language.indexOf("es") == 3;
+        assert Language.indexOf("tr") == 4;
+        assert Language.indexOf("zh-Hant") == 6;
+        assert "English".equals(Language.nativeName("unknown-code"));
+
+        // Memory discipline: Language must hold at most one active HashMap field.
+        int mapFields = 0;
+        for (Field field : Language.class.getDeclaredFields()) {
+            if (HashMap.class.isAssignableFrom(field.getType())) mapFields++;
+        }
+        assert mapFields == 1 : "Expected single active HashMap field, found " + mapFields;
 
         Language.load(null, new Locale("ru"));
         assert Language.AUTO.equals(Language.preference());
         assert "ru".equals(Language.current());
+        assert "ru".equals(Language.activeTableCode());
         assert "Настройки".equals(Language.t("settings"));
+        assert "Авто · Русский".equals(Language.displayName());
         assert !Language.rtl();
 
         Language.load("auto", Locale.US);
         assert "Settings".equals(Language.t("settings"));
+        assert "Automatic · English".equals(Language.displayName());
+        assert "en".equals(Language.activeTableCode());
+
+        Language.load("auto", new Locale("es", "ES"));
+        assert "Automático · Español".equals(Language.displayName());
+
+        Language.load("auto", new Locale("tr", "TR"));
+        assert "Otomatik · Türkçe".equals(Language.displayName());
+
+        Language.choose("es", Locale.US);
+        assert "es".equals(Language.current());
+        assert "es".equals(Language.activeTableCode());
+        assert "Ajustes".equals(Language.t("settings"));
+        assert "es".equals(Language.locale().getLanguage());
+        assert !Language.rtl();
+        assert "Fondos añadidos: 3".equals(Language.t("wall.added", 3));
+        assert "30 %".equals(Language.t("percent", 30));
+
+        Language.choose("tr", Locale.US);
+        assert "tr".equals(Language.current());
+        assert "tr".equals(Language.activeTableCode());
+        assert "Ayarlar".equals(Language.t("settings"));
+        assert "tr".equals(Language.locale().getLanguage());
+        assert !Language.rtl();
+        assert "Eklenen duvar kağıdı: 3".equals(Language.t("wall.added", 3));
+        assert "%30".equals(Language.t("percent", 30));
+        assert "altvOS 0.6.0 indiriliyor · %42".equals(Language.t("update.downloading", "0.6.0", 42));
 
         Language.choose("zh-Hans", Locale.US);
         assert "设置".equals(Language.t("settings"));
@@ -40,17 +118,43 @@ public final class LanguageTest {
         Language.choose("zh-Hant", Locale.US);
         assert "設定".equals(Language.t("settings"));
 
-        Language.choose("en", Locale.US);
-        for (String key : Language.keys()) {
-            assert Language.hasAll(key) : "Missing translation for " + key;
-            for (String code : Language.CODES) {
-                Language.choose(code, Locale.US);
-                String value = Language.t(key);
+        // Exact key parity and format specifier parity across all 7 languages.
+        HashMap<String, String> enTable = Language.tableForTest("en");
+        for (String code : Language.CODES) {
+            HashMap<String, String> map = Language.tableForTest(code);
+            assert map.size() == enTable.size()
+                    : code + " key count mismatch: " + map.size() + " vs " + enTable.size();
+            for (String key : enTable.keySet()) {
+                assert map.containsKey(key) : "Missing key " + key + " in " + code;
+                String value = map.get(key);
                 assert value != null && !value.isEmpty() && !value.equals(key) : code + " " + key;
+                List<String> enSpecs = formatSpecs(enTable.get(key));
+                List<String> curSpecs = formatSpecs(value);
+                assert enSpecs.equals(curSpecs)
+                        : "Format mismatch for " + code + " " + key + ": " + curSpecs + " vs " + enSpecs;
             }
         }
+
+        // Exercise String.format on every key that contains format placeholders across all 7 languages.
+        for (String code : Language.CODES) {
+            Language.choose(code, Locale.US);
+            for (String key : enTable.keySet()) {
+                List<String> specs = formatSpecs(enTable.get(key));
+                if (specs.isEmpty()) continue;
+                Object[] sample = new Object[specs.size()];
+                for (int i = 0; i < specs.size(); i++) {
+                    String s = specs.get(i);
+                    if (s.endsWith("d")) sample[i] = 15;
+                    else if (s.endsWith("f")) sample[i] = 59.94f;
+                    else sample[i] = "2";
+                }
+                String formatted = Language.t(key, sample);
+                assert formatted != null && !formatted.isEmpty() : code + " format failed for " + key;
+            }
+        }
+
         Language.choose("en", Locale.US);
         assert "Wallpapers added: 3".equals(Language.t("wall.added", 3));
-        System.out.println("Language tests passed");
+        System.out.println("Language tests passed (" + Language.CODES.length + " languages, " + enTable.size() + " keys)");
     }
 }
